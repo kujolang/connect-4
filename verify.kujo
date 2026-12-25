@@ -1,0 +1,64 @@
+// Check the recorded games without using the bots' scoring code.
+func count_ray(cells, x, y, dx, dy, player) {
+    mut col := x + dx
+    mut row := y + dy
+    mut count := 0
+    while col >= 0 && col < 7 && row >= 0 && row < 6 {
+        if cells[row * 7 + col] != player { break }
+        count += 1
+        col += dx
+        row += dy
+    }
+    return count
+}
+
+func check_record(game) {
+    mut cells := []
+    while len(cells) < 42 { cells = push(cells, 0) }
+    mut heights := [0,0,0,0,0,0,0]
+    mut player := game.first
+    mut winner := 0
+    for col in game.moves {
+        assert(winner == 0, "Move after a win")
+        assert(col >= 0 && col < 7 && col % 1 == 0, "Invalid column")
+        let row := heights[col]
+        assert(row < 6, "Column is full")
+        cells[row * 7 + col] = player
+        heights[col] += 1
+        for direction in [[1,0],[0,1],[1,1],[1,-1]] {
+            let dx := direction[0]
+            let dy := direction[1]
+            let left := count_ray(cells, col, row, -dx, -dy, player)
+            let right := count_ray(cells, col, row, dx, dy, player)
+            if left + right >= 3 { winner = player }
+        }
+        player = 3 - player
+    }
+    assert(winner != 0 || len(game.moves) == 42, "Game ended too early")
+    assert(winner == game.winner, "Wrong winner")
+}
+
+let games := parse_json(read_file("matches.json"))
+assert(len(games) == 2000, "Expected 2,000 games")
+mut totals := [0,0,0]
+mut openings := {}
+mut moves := 0
+mut index := 0
+mut previous := ""
+for game in games {
+    assert(game.first == 1 + index % 2, "Unexpected starting player")
+    check_record(game)
+    let m := game.moves
+    let key := to_json([m[0],m[1],m[2],m[3]])
+    if index % 2 == 0 {
+        assert(has_key(openings, key) == 0, "Repeated opening")
+        openings[key] := 1
+        previous = key
+    } else {
+        assert(key == previous, "Opening mismatch")
+    }
+    totals[game.winner] += 1
+    moves += len(m)
+    index += 1
+}
+print(to_json({"games":index,"moves":moves,"blitz":totals[1],"ghost":totals[2],"draws":totals[0]}))
